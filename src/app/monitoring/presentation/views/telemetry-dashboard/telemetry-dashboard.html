@@ -238,7 +238,7 @@
             </th>
             <td mat-cell *matCellDef="let row">
               <strong>{{ row.resource?.name ?? '—' }}</strong>
-              <small class="mono">{{ row.resource?.deviceSerialNumber }}</small>
+              <small class="mono">{{ row.deviceSerialNumber }}</small>
             </td>
           </ng-container>
           <ng-container matColumnDef="type">
