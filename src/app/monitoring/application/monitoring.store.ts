@@ -26,6 +26,7 @@ export interface ResourceMonitoringStatus {
 export interface MeasurementRow {
   measurement: Measurement;
   resource: MonitoredResource | null;
+  deviceSerialNumber: string | null;
 }
 
 type LoadStatus = 'idle' | 'loading' | 'loaded' | 'error';
@@ -43,21 +44,18 @@ export class MonitoringStore {
   readonly resources = signal<MonitoredResource[]>([]);
   readonly telemetry = signal<Telemetry[]>([]);
   readonly consumption = signal<Consumption[]>([]);
+  private readonly devices = signal<IoTDevice[]>([]);
 
   private readonly telemetryById = computed(() => new Map(this.telemetry().map((t) => [t.id, t])));
-  private readonly resourceByDeviceId = computed(
-    () =>
-      new Map(
-        this.resources()
-          .filter((r) => r.deviceId)
-          .map((r) => [r.deviceId as string, r]),
-      ),
+  private readonly deviceById = computed(() => new Map(this.devices().map((d) => [d.id, d])));
+  private readonly resourceById = computed(
+    () => new Map(this.resources().map((r) => [r.resourceId, r])),
   );
 
   readonly measurementRows = computed<MeasurementRow[]>(() =>
     this.telemetry()
       .flatMap((t) => t.measurements)
-      .map((measurement) => ({ measurement, resource: this.resourceOfMeasurement(measurement) }))
+      .map((measurement) => this.toMeasurementRow(measurement))
       .sort((a, b) => b.measurement.recordedAt.getTime() - a.measurement.recordedAt.getTime()),
   );
 
@@ -99,6 +97,7 @@ export class MonitoringStore {
         firstValueFrom(this.monitoringApi.getTelemetry()),
         firstValueFrom(this.monitoringApi.getConsumption()),
       ]);
+      this.devices.set(devices);
       this.resources.set(this.toMonitoredResources(resources, devices, telemetry));
       this.telemetry.set(telemetry);
       this.consumption.set(consumption);
@@ -136,8 +135,13 @@ export class MonitoringStore {
     });
   }
 
-  private resourceOfMeasurement(measurement: Measurement): MonitoredResource | null {
+  private toMeasurementRow(measurement: Measurement): MeasurementRow {
     const telemetry = this.telemetryById().get(measurement.telemetryId);
-    return telemetry ? (this.resourceByDeviceId().get(telemetry.deviceId) ?? null) : null;
+    const device = telemetry ? this.deviceById().get(telemetry.deviceId) : undefined;
+    return {
+      measurement,
+      resource: device ? (this.resourceById().get(device.resourceId) ?? null) : null,
+      deviceSerialNumber: device?.serialNumber ?? null,
+    };
   }
 }
