@@ -1,6 +1,7 @@
+import { CheckoutSession } from '../model/checkout-session';
 import { GalleryReference } from '../model/gallery-reference';
 import { Payment } from '../model/payment.entity';
-import { RequestSubscriptionCommand } from '../model/request-subscription.command';
+import { StartCheckoutCommand } from '../model/start-checkout.command';
 import { Subscription } from '../model/subscription.entity';
 import { SubscriptionPlan } from '../model/subscription-plan.entity';
 
@@ -14,14 +15,8 @@ export interface SubscriptionsRepository {
   listPlans(): Promise<SubscriptionPlan[]>;
   /** Subscription of the gallery, or `null` when it never contracted one. */
   findSubscriptionByGallery(galleryId: string): Promise<Subscription | null>;
-  /**
-   * Contracts or changes the plan and charges it. Throws `payment_rejected` when the gateway
-   * declines the card; the rejected charge is still recorded in the payment history.
-   */
-  requestSubscription(
-    gallery: GalleryReference,
-    command: RequestSubscriptionCommand,
-  ): Promise<Subscription>;
+  startCheckout(gallery: GalleryReference, command: StartCheckoutCommand): Promise<CheckoutSession>;
+  confirmCheckout(sessionId: string): Promise<Subscription>;
   cancelRenewal(subscriptionId: string): Promise<Subscription>;
   reactivateRenewal(subscriptionId: string): Promise<Subscription>;
   /** Payment history of the subscription, most recent first. */
