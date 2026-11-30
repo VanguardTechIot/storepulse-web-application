@@ -8,7 +8,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule } from '@angular/material/paginator';
 import { MatTableModule } from '@angular/material/table';
+import { TranslationService } from '../../../../shared/infrastructure/i18n/translation.service';
 import { Callout } from '../../../../shared/presentation/components/callout/callout';
+import { confirmAction } from '../../../../shared/presentation/components/confirmation-dialog/confirmation-dialog';
 import { KpiCard } from '../../../../shared/presentation/components/kpi-card/kpi-card';
 import { PageState } from '../../../../shared/presentation/components/page-state/page-state';
 import { StatusChip } from '../../../../shared/presentation/components/status-chip/status-chip';
@@ -21,6 +23,7 @@ import {
   DeviceRow,
   ResourceAssetStore,
 } from '../../../application/resource-asset.store';
+import { DetectedIoTDevice } from '../../../domain/model/detected-iot-device.entity';
 import { IoTDevice } from '../../../domain/model/iot-device.entity';
 import { DeactivateDeviceDialog } from '../../components/deactivate-device-dialog/deactivate-device-dialog';
 import { RegisterDeviceDialog } from '../../components/register-device-dialog/register-device-dialog';
@@ -33,7 +36,10 @@ const STATUS_TONES: Record<DeviceDisplayStatus, Tone> = {
   FAULTY: 'violet',
 };
 
-/** IoT devices of the gallery with their status, connectivity and supply voltage. */
+/**
+ * IoT devices of the gallery with their status, connectivity and supply voltage, and the nodes
+ * detected by the Edge API that wait to be registered.
+ */
 @Component({
   selector: 'app-iot-device-list',
   imports: [
@@ -64,6 +70,7 @@ const STATUS_TONES: Record<DeviceDisplayStatus, Tone> = {
 export class IoTDeviceList {
   protected readonly store = inject(ResourceAssetStore);
   private readonly dialog = inject(MatDialog);
+  private readonly i18n = inject(TranslationService);
 
   protected readonly filters: DeviceFilter[] = [
     'ALL',
@@ -73,6 +80,7 @@ export class IoTDeviceList {
     'DISCONNECTED',
   ];
   protected readonly columns = ['device', 'stand', 'status', 'connectivity', 'voltage', 'action'];
+  protected readonly pendingColumns = ['device', 'detectedAt', 'action'];
   protected readonly pageSize = 8;
   protected readonly pageIndex = signal(0);
   protected readonly pagedRows = computed(() => {
@@ -108,6 +116,26 @@ export class IoTDeviceList {
     this.dialog.open(RegisterDeviceDialog, { id: 'register-dialog', width: '520px' });
   }
 
+  protected registerDetected(detectedDevice: DetectedIoTDevice): void {
+    this.dialog.open(RegisterDeviceDialog, {
+      id: 'register-dialog',
+      width: '520px',
+      data: detectedDevice,
+    });
+  }
+
+  protected async reject(detectedDevice: DetectedIoTDevice): Promise<void> {
+    const confirmed = await confirmAction(this.dialog, {
+      id: 'reject-dialog',
+      title: this.i18n.t('devices.reject.title', { id: detectedDevice.serialNumber }),
+      message: this.i18n.t('devices.reject.message'),
+      confirmLabel: this.i18n.t('devices.pending.reject'),
+      tone: 'danger',
+      icon: 'block',
+    });
+    if (confirmed) await this.runBusy(() => this.store.rejectDetectedDevice(detectedDevice));
+  }
+
   protected deactivate(row: DeviceRow): void {
     this.dialog.open(DeactivateDeviceDialog, {
       id: 'deactivate-dialog',
@@ -116,10 +144,26 @@ export class IoTDeviceList {
     });
   }
 
-  protected async reactivate(row: DeviceRow): Promise<void> {
+  protected reactivate(row: DeviceRow): Promise<void> {
+    return this.runBusy(() => this.store.reactivateDevice(row.device));
+  }
+
+  protected async remove(row: DeviceRow): Promise<void> {
+    const confirmed = await confirmAction(this.dialog, {
+      id: 'remove-dialog',
+      title: this.i18n.t('devices.remove.title', { id: row.device.serialNumber }),
+      message: this.i18n.t('devices.remove.message'),
+      confirmLabel: this.i18n.t('devices.actions.remove'),
+      tone: 'danger',
+      icon: 'delete',
+    });
+    if (confirmed) await this.runBusy(() => this.store.removeDevice(row.device));
+  }
+
+  private async runBusy(action: () => Promise<void>): Promise<void> {
     this.busy.set(true);
     try {
-      await this.store.reactivateDevice(row.device);
+      await action();
     } finally {
       this.busy.set(false);
     }
