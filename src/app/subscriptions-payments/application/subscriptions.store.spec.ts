@@ -5,7 +5,7 @@ import { PaymentMethod } from '../domain/enums/payment-method.enum';
 import { PaymentStatus } from '../domain/enums/payment-status.enum';
 import { SubscriptionStatus } from '../domain/enums/subscription-status.enum';
 import { Payment } from '../domain/model/payment.entity';
-import { RequestSubscriptionCommand } from '../domain/model/request-subscription.command';
+import { StartCheckoutCommand } from '../domain/model/start-checkout.command';
 import { Subscription } from '../domain/model/subscription.entity';
 import { SubscriptionPlan } from '../domain/model/subscription-plan.entity';
 import { SubscriptionsError, SubscriptionsErrorCode } from '../domain/model/subscriptions-error';
@@ -54,13 +54,12 @@ describe('SubscriptionsStore', () => {
     );
   }
 
-  function subscribeCommand(planId = basic.id): RequestSubscriptionCommand {
-    return new RequestSubscriptionCommand({
+  function checkoutCommand(planId = basic.id): StartCheckoutCommand {
+    return new StartCheckoutCommand({
       planId,
       billingCycle: BillingCycle.Monthly,
-      paymentMethod: PaymentMethod.CreditCard,
-      cardNumber: '4111111111114821',
-      cardExpiry: '12/30',
+      successUrl: 'https://storepulse-web-app.web.app/subscription/checkout-complete',
+      cancelUrl: 'https://storepulse-web-app.web.app/subscription/plans',
     });
   }
 
@@ -68,7 +67,11 @@ describe('SubscriptionsStore', () => {
     repository = {
       listPlans: vi.fn(async () => [basic]),
       findSubscriptionByGallery: vi.fn(async () => null),
-      requestSubscription: vi.fn(async () => subscription(SubscriptionStatus.Active)),
+      startCheckout: vi.fn(async () => ({
+        sessionId: 'cs_1',
+        url: 'https://checkout.stripe.com/c/pay/cs_1',
+      })),
+      confirmCheckout: vi.fn(async () => subscription(SubscriptionStatus.Active)),
       cancelRenewal: vi.fn(),
       reactivateRenewal: vi.fn(),
       listPayments: vi.fn(async () => [payment(PaymentStatus.Accepted)]),
@@ -96,32 +99,37 @@ describe('SubscriptionsStore', () => {
     expect(repository.listPayments).not.toHaveBeenCalled();
   });
 
-  it('keeps the subscription the platform activated and its payments', async () => {
+  it('answers the Stripe payment page of the plan', async () => {
     await store.load();
 
-    expect(await store.subscribe(subscribeCommand())).toBe(true);
+    expect(await store.startCheckout(checkoutCommand())).toBe(
+      'https://checkout.stripe.com/c/pay/cs_1',
+    );
 
-    expect(repository.requestSubscription).toHaveBeenCalledWith(gallery, subscribeCommand());
+    expect(repository.startCheckout).toHaveBeenCalledWith(gallery, checkoutCommand());
+  });
+
+  it('keeps the subscription the platform activated after the payment and its payments', async () => {
+    await store.load();
+
+    expect(await store.confirmCheckout('cs_1')).toBe(true);
+
+    expect(repository.confirmCheckout).toHaveBeenCalledWith('cs_1');
     expect(store.subscription()?.isActive).toBe(true);
     expect(store.currentPlan()).toBe(basic);
     expect(store.payments()).toHaveLength(1);
   });
 
-  it('shows the pending subscription and the rejected charge', async () => {
+  it('exposes the rejection when Stripe did not receive the payment', async () => {
     await store.load();
-    repository.requestSubscription.mockRejectedValue(
+    repository.confirmCheckout.mockRejectedValue(
       new SubscriptionsError(SubscriptionsErrorCode.PaymentRejected),
     );
-    repository.findSubscriptionByGallery.mockResolvedValue(
-      subscription(SubscriptionStatus.PendingPayment),
-    );
-    repository.listPayments.mockResolvedValue([payment(PaymentStatus.Rejected)]);
 
-    expect(await store.subscribe(subscribeCommand())).toBe(false);
+    expect(await store.confirmCheckout('cs_2')).toBe(false);
 
     expect(store.error()).toBe(SubscriptionsErrorCode.PaymentRejected);
-    expect(store.subscription()?.isActive).toBe(false);
-    expect(store.payments()[0].isRejected).toBe(true);
+    expect(store.subscription()).toBeNull();
   });
 
   it('does not call the platform when the plan does not cover the units', async () => {
@@ -129,9 +137,9 @@ describe('SubscriptionsStore', () => {
     repository.listPlans.mockResolvedValue([small]);
     await store.load();
 
-    expect(await store.subscribe(subscribeCommand(small.id))).toBe(false);
+    expect(await store.startCheckout(checkoutCommand(small.id))).toBeNull();
     expect(store.error()).toBe(SubscriptionsErrorCode.UnitLimitExceeded);
-    expect(repository.requestSubscription).not.toHaveBeenCalled();
+    expect(repository.startCheckout).not.toHaveBeenCalled();
   });
 
   it('exposes the error code when the server cannot be reached', async () => {

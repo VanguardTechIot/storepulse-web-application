@@ -35,6 +35,14 @@ export const SUBSCRIPTIONS_PAYMENTS_ROUTES: Routes = [
     ],
   },
   {
+    path: 'checkout-complete',
+    title: 'subscriptions.checkout_complete.page_title',
+    loadComponent: () =>
+      import('./presentation/views/checkout-complete/checkout-complete').then(
+        (m) => m.CheckoutComplete,
+      ),
+  },
+  {
     path: 'checkout/:planId',
     title: 'subscriptions.checkout.page_title',
     loadComponent: () =>

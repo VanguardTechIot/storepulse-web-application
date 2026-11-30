@@ -2,8 +2,7 @@ import { computed, inject, Injectable, signal, WritableSignal } from '@angular/c
 import { runCommand } from '../../shared/application/run-command';
 import { GalleryReference } from '../domain/model/gallery-reference';
 import { Payment } from '../domain/model/payment.entity';
-import { PaymentCard } from '../domain/value-objects/payment-card.value-object';
-import { RequestSubscriptionCommand } from '../domain/model/request-subscription.command';
+import { StartCheckoutCommand } from '../domain/model/start-checkout.command';
 import { Subscription } from '../domain/model/subscription.entity';
 import { SubscriptionPlan } from '../domain/model/subscription-plan.entity';
 import { SubscriptionsError, SubscriptionsErrorCode } from '../domain/model/subscriptions-error';
@@ -74,33 +73,24 @@ export class SubscriptionsStore {
   }
 
   // ---------- Commands ----------
-  /**
-   * Contracts the plan (or changes to it) and pays it. The platform activates the subscription
-   * only when the gateway accepts the charge; a rejected charge is still recorded in the history.
-   */
-  subscribe(command: RequestSubscriptionCommand): Promise<boolean> {
-    return this.execute(this.processing, async () => {
+  startCheckout(command: StartCheckoutCommand): Promise<string | null> {
+    return runCommand(this.processing, this.error, toErrorCode, async () => {
       const gallery = this.requireGallery();
       const plan = this.planById(command.planId);
       if (!plan) throw new SubscriptionsError(SubscriptionsErrorCode.PlanNotFound);
       if (!plan.allowsUnits(gallery.monitoredUnitCount)) {
         throw new SubscriptionsError(SubscriptionsErrorCode.UnitLimitExceeded);
       }
-      // Validates the card before it leaves the browser.
-      new PaymentCard(command.cardNumber, command.cardExpiry);
-      try {
-        const subscription = await this.repository.requestSubscription(gallery, command);
-        this.subscriptionState.set(subscription);
-        this.paymentsState.set(await this.repository.listPayments(subscription.id));
-      } catch (error) {
-        if (
-          error instanceof SubscriptionsError &&
-          error.code === SubscriptionsErrorCode.PaymentRejected
-        ) {
-          await this.reloadSubscription(gallery.galleryId);
-        }
-        throw error;
-      }
+      const session = await this.repository.startCheckout(gallery, command);
+      return session.url;
+    });
+  }
+
+  confirmCheckout(sessionId: string): Promise<boolean> {
+    return this.execute(this.processing, async () => {
+      const subscription = await this.repository.confirmCheckout(sessionId);
+      this.subscriptionState.set(subscription);
+      this.paymentsState.set(await this.repository.listPayments(subscription.id));
     });
   }
 
@@ -148,8 +138,10 @@ export class SubscriptionsStore {
     busy: WritableSignal<boolean>,
     command: () => Promise<void>,
   ): Promise<boolean> {
-    const toCode = (failure: unknown) =>
-      failure instanceof SubscriptionsError ? failure.code : SubscriptionsErrorCode.Unexpected;
-    return (await runCommand(busy, this.error, toCode, command)) !== null;
+    return (await runCommand(busy, this.error, toErrorCode, command)) !== null;
   }
+}
+
+function toErrorCode(failure: unknown): SubscriptionsErrorCode {
+  return failure instanceof SubscriptionsError ? failure.code : SubscriptionsErrorCode.Unexpected;
 }

@@ -2,12 +2,12 @@ import { BillingPeriod } from '../../domain/value-objects/billing-period.value-o
 import { GalleryReference } from '../../domain/model/gallery-reference';
 import { Money } from '../../domain/value-objects/money.value-object';
 import { Payment } from '../../domain/model/payment.entity';
-import { RequestSubscriptionCommand } from '../../domain/model/request-subscription.command';
+import { StartCheckoutCommand } from '../../domain/model/start-checkout.command';
 import { Subscription } from '../../domain/model/subscription.entity';
 import { SubscriptionPlan } from '../../domain/model/subscription-plan.entity';
 import {
   PaymentResource,
-  RequestSubscriptionResource,
+  StartCheckoutResource,
   SubscriptionPlanResource,
   SubscriptionResource,
 } from './subscriptions-responses';
@@ -46,18 +46,17 @@ export class SubscriptionAssembler {
     });
   }
 
-  toRequestResource(
+  toStartCheckoutResource(
     gallery: GalleryReference,
-    command: RequestSubscriptionCommand,
-  ): RequestSubscriptionResource {
+    command: StartCheckoutCommand,
+  ): StartCheckoutResource {
     return {
       galleryId: Number(gallery.galleryId),
       monitoredUnitCount: gallery.monitoredUnitCount,
       planId: Number(command.planId),
       billingCycle: command.billingCycle,
-      paymentMethod: command.paymentMethod,
-      cardNumber: command.cardNumber.replace(/\s+/g, ''),
-      cardExpiry: command.cardExpiry.trim(),
+      successUrl: command.successUrl,
+      cancelUrl: command.cancelUrl,
     };
   }
 }

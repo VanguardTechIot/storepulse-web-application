@@ -1,0 +1,21 @@
+<header id="checkout-complete-header" class="page-head">
+  <div>
+    <h1>{{ 'subscriptions.checkout_complete.page_title' | translate }}</h1>
+  </div>
+</header>
+
+@if (store.error(); as error) {
+  <app-callout id="confirmation-error" type="danger" icon="credit_card_off" role="alert">
+    {{ 'subscriptions.errors.' + error | translate }}
+  </app-callout>
+  <div class="form-actions">
+    <a id="back-to-plans" matButton="filled" routerLink="/subscription/plans">{{
+      'subscriptions.checkout_complete.back_to_plans' | translate
+    }}</a>
+  </div>
+} @else {
+  <p id="confirming" class="secure">
+    <mat-spinner diameter="18" aria-hidden="true" />
+    {{ 'subscriptions.checkout_complete.confirming' | translate }}
+  </p>
+}
