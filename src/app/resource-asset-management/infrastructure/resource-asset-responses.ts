@@ -37,3 +37,17 @@ export interface RegisterIoTDeviceResource {
 export interface DeactivateIoTDeviceResource {
   reason: string | null;
 }
+
+export interface DetectedIoTDeviceResource {
+  id: number;
+  serialNumber: string;
+  type: IoTDeviceType | null;
+  status: 'PENDING' | 'REGISTERED' | 'REJECTED';
+  firstDetectedAt: string;
+  lastDetectedAt: string;
+}
+
+export interface RegisterDetectedIoTDeviceResource {
+  resourceId: number;
+  type: IoTDeviceType;
+}
