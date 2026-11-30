@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { ApiError } from '../../../shared/domain/model/api-error';
 import { sendRequest } from '../../../shared/infrastructure/send-request';
+import { DetectedIoTDevice } from '../../domain/model/detected-iot-device.entity';
 import { IoTDevice, IoTDeviceType } from '../../domain/model/iot-device.entity';
 import { Resource } from '../../domain/model/resource.entity';
 import {
@@ -11,10 +12,16 @@ import {
   ResourceAssetErrorCode,
 } from '../../domain/model/resource-asset-error';
 import { ResourceAssetRepository } from '../../domain/repository/resource-asset.repository';
-import { IoTDeviceAssembler, ResourceAssembler } from '../resource-asset-assemblers';
+import {
+  DetectedIoTDeviceAssembler,
+  IoTDeviceAssembler,
+  ResourceAssembler,
+} from '../resource-asset-assemblers';
 import {
   DeactivateIoTDeviceResource,
+  DetectedIoTDeviceResource,
   IoTDeviceResource,
+  RegisterDetectedIoTDeviceResource,
   RegisterIoTDeviceResource,
   ResourceResource,
 } from '../resource-asset-responses';
@@ -22,6 +29,7 @@ import {
 const apiUrl = environment.platformProviderApiBaseUrl;
 const resourcesUrl = `${apiUrl}${environment.platformProviderResourcesEndpointPath}`;
 const devicesUrl = `${apiUrl}${environment.platformProviderIoTDevicesEndpointPath}`;
+const detectedDevicesUrl = `${apiUrl}${environment.platformProviderDetectedIoTDevicesEndpointPath}`;
 
 const codes = new Set<string>(Object.values(ResourceAssetErrorCode));
 
@@ -38,6 +46,7 @@ export class HttpResourceAssetRepository implements ResourceAssetRepository {
   private readonly http = inject(HttpClient);
   private readonly resourceAssembler = new ResourceAssembler();
   private readonly deviceAssembler = new IoTDeviceAssembler();
+  private readonly detectedDeviceAssembler = new DetectedIoTDeviceAssembler();
 
   async listResources(): Promise<Resource[]> {
     const resources = await sendRequest(this.http.get<ResourceResource[]>(resourcesUrl), failed);
@@ -69,8 +78,37 @@ export class HttpResourceAssetRepository implements ResourceAssetRepository {
     return this.sendDevice(this.http.patch<IoTDeviceResource>(url, null));
   }
 
+  async removeIoTDevice(deviceId: string): Promise<void> {
+    await sendRequest(this.http.delete<void>(this.deviceUrl(deviceId)), failed);
+  }
+
+  async listDetectedIoTDevices(): Promise<DetectedIoTDevice[]> {
+    const request = this.http.get<DetectedIoTDeviceResource[]>(detectedDevicesUrl);
+    const resources = await sendRequest(request, failed);
+    return resources.map((r) => this.detectedDeviceAssembler.toEntityFromResource(r));
+  }
+
+  registerDetectedIoTDevice(
+    detectedDeviceId: string,
+    type: IoTDeviceType,
+    resourceId: string,
+  ): Promise<IoTDevice> {
+    const body: RegisterDetectedIoTDeviceResource = { type, resourceId: Number(resourceId) };
+    const url = `${this.detectedDeviceUrl(detectedDeviceId)}/registration`;
+    return this.sendDevice(this.http.post<IoTDeviceResource>(url, body));
+  }
+
+  async rejectDetectedIoTDevice(detectedDeviceId: string): Promise<void> {
+    const url = `${this.detectedDeviceUrl(detectedDeviceId)}/rejection`;
+    await sendRequest(this.http.post<DetectedIoTDeviceResource>(url, null), failed);
+  }
+
   private deviceUrl(deviceId: string): string {
     return `${devicesUrl}/${encodeURIComponent(deviceId)}`;
+  }
+
+  private detectedDeviceUrl(detectedDeviceId: string): string {
+    return `${detectedDevicesUrl}/${encodeURIComponent(detectedDeviceId)}`;
   }
 
   private async sendDevice(request: Observable<IoTDeviceResource>): Promise<IoTDevice> {

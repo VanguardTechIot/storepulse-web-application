@@ -5,6 +5,15 @@
     <p>{{ 'devices.subtitle' | translate }}</p>
   </div>
   <div class="actions">
+    <button
+      id="refresh-devices-button"
+      matButton="outlined"
+      type="button"
+      [disabled]="store.isLoading()"
+      (click)="store.load()"
+    >
+      <mat-icon aria-hidden="true">refresh</mat-icon>{{ 'common.actions.refresh' | translate }}
+    </button>
     <button id="register-device-button" matButton="filled" type="button" (click)="register()">
       <mat-icon aria-hidden="true">add</mat-icon>{{ 'devices.actions.register' | translate }}
     </button>
@@ -65,6 +74,77 @@
     <app-callout id="offline-notice" type="warn" icon="wifi_off" role="status">
       {{ 'devices.offlineNotice' | translate: { count: store.disconnectedCount() } }}
     </app-callout>
+  }
+
+  @if (store.detectedDevices().length > 0) {
+    <mat-card id="pending-card" appearance="outlined">
+      <div class="card-head">
+        <div>
+          <h2>
+            {{ 'devices.pending.title' | translate: { count: store.detectedDevices().length } }}
+          </h2>
+          <p>{{ 'devices.pending.subtitle' | translate }}</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="pending-table" mat-table [dataSource]="store.detectedDevices()">
+          <ng-container matColumnDef="device">
+            <th mat-header-cell *matHeaderCellDef>{{ 'devices.fields.device' | translate }}</th>
+            <td mat-cell *matCellDef="let detected">
+              <strong class="mono">{{ detected.serialNumber }}</strong>
+              <small>{{
+                  (detected.type ? 'devices.types.' + detected.type : 'devices.pending.unknownType')
+                    | translate
+                }}</small>
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="detectedAt">
+            <th mat-header-cell *matHeaderCellDef>
+              {{ 'devices.pending.detectedAt' | translate }}
+            </th>
+            <td mat-cell *matCellDef="let detected">
+              <span class="mono">{{ detected.firstDetectedAt | localizedDate: 'dateTime' }}</span>
+              <small>{{
+                  'devices.pending.lastDetectedAt'
+                    | translate: { date: detected.lastDetectedAt | localizedDate: 'dateTime' }
+                }}</small>
+            </td>
+          </ng-container>
+          <ng-container matColumnDef="action">
+            <th mat-header-cell *matHeaderCellDef class="end">
+              {{ 'devices.fields.action' | translate }}
+            </th>
+            <td mat-cell *matCellDef="let detected" class="end">
+              <button
+                matButton
+                type="button"
+                class="danger-button"
+                [disabled]="busy()"
+                (click)="reject(detected)"
+              >
+                {{ 'devices.pending.reject' | translate }}
+              </button>
+              <button
+                matButton="filled"
+                type="button"
+                [disabled]="busy()"
+                (click)="registerDetected(detected)"
+              >
+                <mat-icon aria-hidden="true">add_link</mat-icon>
+                {{ 'devices.pending.register' | translate }}
+              </button>
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="pendingColumns"></tr>
+          <tr
+            mat-row
+            *matRowDef="let detected; columns: pendingColumns"
+            [id]="'pending-' + detected.id"
+          ></tr>
+        </table>
+      </div>
+    </mat-card>
   }
 
   <mat-card id="devices-card" appearance="outlined">
@@ -184,6 +264,15 @@
                   {{ 'devices.actions.reactivate' | translate }}
                 </button>
               }
+              <button
+                matButton
+                type="button"
+                class="danger-button"
+                [disabled]="busy()"
+                (click)="remove(row)"
+              >
+                {{ 'devices.actions.remove' | translate }}
+              </button>
             </td>
           </ng-container>
 

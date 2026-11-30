@@ -26,6 +26,7 @@ export const environment = {
   // Resource and Asset Management: stands and common areas, and the IoT devices installed in them.
   platformProviderResourcesEndpointPath: '/resources',
   platformProviderIoTDevicesEndpointPath: '/iot-devices',
+  platformProviderDetectedIoTDevicesEndpointPath: '/detected-iot-devices',
 
   platformProviderTelemetryEndpointPath: '/telemetry',
   platformProviderAlertsEndpointPath: '/alerts',

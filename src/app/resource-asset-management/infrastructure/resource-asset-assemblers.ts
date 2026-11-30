@@ -1,6 +1,11 @@
 import { Resource } from '../domain/model/resource.entity';
 import { IoTDevice } from '../domain/model/iot-device.entity';
-import { IoTDeviceResource, ResourceResource } from './resource-asset-responses';
+import { DetectedIoTDevice } from '../domain/model/detected-iot-device.entity';
+import {
+  DetectedIoTDeviceResource,
+  IoTDeviceResource,
+  ResourceResource,
+} from './resource-asset-responses';
 
 export class ResourceAssembler {
   toEntityFromResource(r: ResourceResource): Resource {
@@ -24,6 +29,18 @@ export class IoTDeviceAssembler {
       r.supplyVoltage,
       r.bufferedEvents,
       r.deactivationReason,
+    );
+  }
+}
+
+export class DetectedIoTDeviceAssembler {
+  toEntityFromResource(r: DetectedIoTDeviceResource): DetectedIoTDevice {
+    return new DetectedIoTDevice(
+      String(r.id),
+      r.serialNumber,
+      r.type,
+      new Date(r.firstDetectedAt),
+      new Date(r.lastDetectedAt),
     );
   }
 }

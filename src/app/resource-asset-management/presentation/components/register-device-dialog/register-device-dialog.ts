@@ -1,7 +1,7 @@
 ﻿import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -9,6 +9,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { Callout } from '../../../../shared/presentation/components/callout/callout';
 import { TranslatePipe } from '../../../../shared/presentation/pipes/translate.pipe';
 import { ResourceAssetStore } from '../../../application/resource-asset.store';
+import { DetectedIoTDevice } from '../../../domain/model/detected-iot-device.entity';
 import { IoTDeviceType } from '../../../domain/model/iot-device.entity';
 
 const DEVICE_TYPES: IoTDeviceType[] = [
@@ -19,7 +20,10 @@ const DEVICE_TYPES: IoTDeviceType[] = [
   'COMMON_AREA_NODE',
 ];
 
-/** Registers an IoT device and links it to a stand or common area. */
+/**
+ * Registers an IoT device and links it to a stand or common area. When it receives a node detected
+ * by the Edge API, the serial number comes from the node and its reported type is preselected.
+ */
 @Component({
   selector: 'app-register-device-dialog',
   imports: [
@@ -40,6 +44,9 @@ const DEVICE_TYPES: IoTDeviceType[] = [
 export class RegisterDeviceDialog {
   protected readonly store = inject(ResourceAssetStore);
   private readonly dialogRef = inject(MatDialogRef<RegisterDeviceDialog, boolean>);
+  private readonly detectedDevice = inject<DetectedIoTDevice | null>(MAT_DIALOG_DATA, {
+    optional: true,
+  });
 
   protected readonly types = DEVICE_TYPES;
   protected readonly busy = signal(false);
@@ -48,8 +55,13 @@ export class RegisterDeviceDialog {
   /** The chosen resource is not linked to a unit of the gallery yet. */
   protected readonly unlinked = signal(false);
   protected readonly form = new FormGroup({
-    serialNumber: new FormControl('', { nonNullable: true, validators: Validators.required }),
-    type: new FormControl<IoTDeviceType>('INTRUSION_NODE', { nonNullable: true }),
+    serialNumber: new FormControl(
+      { value: this.detectedDevice?.serialNumber ?? '', disabled: !!this.detectedDevice },
+      { nonNullable: true, validators: Validators.required },
+    ),
+    type: new FormControl<IoTDeviceType>(this.detectedDevice?.type ?? 'INTRUSION_NODE', {
+      nonNullable: true,
+    }),
     resourceId: new FormControl('', { nonNullable: true, validators: Validators.required }),
   });
 
@@ -66,7 +78,9 @@ export class RegisterDeviceDialog {
     const { serialNumber, type, resourceId } = this.form.getRawValue();
     this.busy.set(true);
     try {
-      const outcome = await this.store.registerDevice(serialNumber, type, resourceId);
+      const outcome = this.detectedDevice
+        ? await this.store.registerDetectedDevice(this.detectedDevice, type, resourceId)
+        : await this.store.registerDevice(serialNumber, type, resourceId);
       if (outcome === 'duplicated') this.duplicated.set(serialNumber.trim().toUpperCase());
       else if (outcome === 'unlinked') this.unlinked.set(true);
       else this.dialogRef.close(true);
