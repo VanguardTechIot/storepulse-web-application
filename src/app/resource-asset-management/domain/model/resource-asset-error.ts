@@ -8,6 +8,8 @@ export enum ResourceAssetErrorCode {
   IoTDeviceNotFound = 'iot_device_not_found',
   IoTDeviceAlreadyInactive = 'iot_device_already_inactive',
   IoTDeviceAlreadyActive = 'iot_device_already_active',
+  DetectedIoTDeviceNotFound = 'detected_iot_device_not_found',
+  DetectedIoTDeviceAlreadyHandled = 'detected_iot_device_already_handled',
   Network = 'network',
   Unexpected = 'unexpected',
 }
