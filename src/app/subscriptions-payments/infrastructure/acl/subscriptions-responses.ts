@@ -31,15 +31,18 @@ export interface SubscriptionResource {
   paymentMethodLabel: string | null;
 }
 
-/** Body of `POST /subscriptions`: the card goes to the gateway and is never stored. */
-export interface RequestSubscriptionResource {
+export interface StartCheckoutResource {
   galleryId: number;
   monitoredUnitCount: number;
   planId: number;
   billingCycle: BillingCycle;
-  paymentMethod: PaymentMethod;
-  cardNumber: string;
-  cardExpiry: string;
+  successUrl: string;
+  cancelUrl: string;
+}
+
+export interface CheckoutSessionResource {
+  sessionId: string;
+  url: string;
 }
 
 export interface PaymentResource {

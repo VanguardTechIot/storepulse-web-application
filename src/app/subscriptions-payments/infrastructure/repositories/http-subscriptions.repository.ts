@@ -3,9 +3,10 @@ import { inject } from '@angular/core';
 import { environment } from '../../../../environments/environment';
 import { ApiError } from '../../../shared/domain/model/api-error';
 import { sendRequest } from '../../../shared/infrastructure/send-request';
+import { CheckoutSession } from '../../domain/model/checkout-session';
 import { GalleryReference } from '../../domain/model/gallery-reference';
 import { Payment } from '../../domain/model/payment.entity';
-import { RequestSubscriptionCommand } from '../../domain/model/request-subscription.command';
+import { StartCheckoutCommand } from '../../domain/model/start-checkout.command';
 import { Subscription } from '../../domain/model/subscription.entity';
 import { SubscriptionPlan } from '../../domain/model/subscription-plan.entity';
 import { SubscriptionsError, SubscriptionsErrorCode } from '../../domain/model/subscriptions-error';
@@ -16,6 +17,7 @@ import {
   SubscriptionPlanAssembler,
 } from '../acl/subscriptions-assemblers';
 import {
+  CheckoutSessionResource,
   PaymentResource,
   SubscriptionPlanResource,
   SubscriptionResource,
@@ -63,15 +65,21 @@ export class HttpSubscriptionsRepository implements SubscriptionsRepository {
     }
   }
 
-  async requestSubscription(
+  async startCheckout(
     gallery: GalleryReference,
-    command: RequestSubscriptionCommand,
-  ): Promise<Subscription> {
-    const body = this.subscriptionAssembler.toRequestResource(gallery, command);
+    command: StartCheckoutCommand,
+  ): Promise<CheckoutSession> {
+    const body = this.subscriptionAssembler.toStartCheckoutResource(gallery, command);
     const resource = await sendRequest(
-      this.http.post<SubscriptionResource>(subscriptionsUrl, body),
+      this.http.post<CheckoutSessionResource>(`${subscriptionsUrl}/checkout-sessions`, body),
       failed,
     );
+    return { sessionId: resource.sessionId, url: resource.url };
+  }
+
+  async confirmCheckout(sessionId: string): Promise<Subscription> {
+    const url = `${subscriptionsUrl}/checkout-sessions/${encodeURIComponent(sessionId)}/confirmation`;
+    const resource = await sendRequest(this.http.post<SubscriptionResource>(url, null), failed);
     return this.subscriptionAssembler.toEntityFromResource(resource);
   }
 
